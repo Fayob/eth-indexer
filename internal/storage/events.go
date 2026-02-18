@@ -5,11 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func (s *Store) InsertDecodedEvent(ctx context.Context, chainID int64, ev decoder.DecodedEvent) error {
 	argsJSON, _ := json.Marshal(ev.Args)
 	idxJSON, _ := json.Marshal(ev.IndexedArgs)
+
+	timer := prometheus.NewTimer(s.m.DBDuration.WithLabelValues("insert_event"))
+	defer timer.ObserveDuration()
 
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO decoded_events(
@@ -26,6 +31,7 @@ func (s *Store) InsertDecodedEvent(ctx context.Context, chainID int64, ev decode
 		string(argsJSON), string(idxJSON),
 	)
 	if err != nil {
+		s.m.Errors.WithLabelValues("db", "insert_event").Inc()
 		return fmt.Errorf("insert decoded event: %w", err)
 	}
 	return nil

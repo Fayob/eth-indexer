@@ -2,6 +2,7 @@ package storage
 
 import (
 	"complete-indexer/internal/config"
+	"complete-indexer/internal/metrics"
 	"context"
 	"fmt"
 
@@ -11,16 +12,17 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 	cfg *config.Config
+	m *metrics.Metrics
 }
 
-func New(cfg *config.Config) (*Store, error) {
+func New(cfg *config.Config, m *metrics.Metrics) (*Store, error) {
 	pool, err := pgxpool.New(context.Background(), cfg.DBURL)
 	if err != nil {
 		fmt.Println("Unable to connect to pgx pool:", err)
 		return nil, err
 	}
 
-	return &Store{pool: pool, cfg: cfg}, nil
+	return &Store{pool: pool, cfg: cfg, m: m}, nil
 }
 
 func (s *Store) InsertBlock(

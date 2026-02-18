@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 type Runner struct {
@@ -63,6 +64,7 @@ func (r *Runner) Run(ctx context.Context) error {
 
 			if res.Reorg {
 				fmt.Println("Reorg detected!")
+				r.Engine.M.ReorgsDetected.Inc()
 				
 				ancestor, err := r.Reorg.FindCommonAncestor(ctx, r.ChainID, lastProcessed, 1000)
 				if err != nil {
@@ -79,11 +81,13 @@ func (r *Runner) Run(ctx context.Context) error {
 				from := ancestor + 1
 				to := tip
 				
-				_, err = r.Store.RollbackCanonicalRange(ctx, r.ChainID, from, to)
+				rb, err := r.Store.RollbackCanonicalRange(ctx, r.ChainID, from, to)
 				if err != nil {
 					fmt.Println("Unable to roll canonical range")
 					return err
 				}
+				r.Engine.M.RollbackBlocks.Add(float64(rb.BlocksAffected))
+				r.Engine.M.RollbackEvents.Add(float64(rb.EventsAffected))
 				
 				fmt.Printf("Rollback completed from %d to %d", from, to)
 				continue
@@ -107,10 +111,20 @@ func (r *Runner) Run(ctx context.Context) error {
 		}
 
 		fmt.Printf("syncing from [%d-%d]", from, to)
-
+		contractLabel := r.Contract.Hex()
+		timer := prometheus.NewTimer(r.Engine.M.BatchDuration.WithLabelValues(contractLabel))
 		if err := r.Engine.SyncRange(ctx, r.ChainID, r.Contract, from, to); err != nil {
 			fmt.Println("Unable to sync range")
 			return err
 		}
+		timer.ObserveDuration()
+		// r.Engine.M.ChainHeadBlock.Set(float64(latest))
+
+		// if r.Engine.M.SyncLagBlocks != nil {
+		// 	r.Engine.M.SyncLagBlocks.WithLabelValues(contractLabel).Set(float64(lag))
+		// }
+		// if r.Engine.M.LastProcessedBlock != nil {
+		// 	r.Engine.M.LastProcessedBlock.WithLabelValues(contractLabel).Set(float64(lastProcessed))
+		// }
 	}
 }
