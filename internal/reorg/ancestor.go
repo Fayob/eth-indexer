@@ -29,7 +29,7 @@ func (d *Dectector) FindCommonAncestor(ctx context.Context, chainID int64, start
 		}
 
 		if h == 0 {
-			return 0, fmt.Errorf("no commin ancestor found within maxDepth=%d (reached genesis)", maxDepth)
+			return 0, fmt.Errorf("no common ancestor found within maxDepth=%d (reached genesis)", maxDepth)
 		}
 		h--
 	}

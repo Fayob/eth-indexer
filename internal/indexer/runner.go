@@ -2,8 +2,8 @@ package indexer
 
 import (
 	"complete-indexer/internal/config"
+	"complete-indexer/internal/ports"
 	"complete-indexer/internal/reorg"
-	"complete-indexer/internal/storage"
 	"context"
 	"fmt"
 	"time"
@@ -13,27 +13,27 @@ import (
 )
 
 type Runner struct {
-	Engine *Engine
-	Store *storage.Store
-	Reorg *reorg.Dectector
-	ChainID int64
-	Contract common.Address
-	BatchSize uint64
+	Engine     *Engine
+	Store      ports.StorageI
+	Reorg      *reorg.Dectector
+	ChainID    int64
+	Contract   common.Address
+	BatchSize  uint64
 	SleepDelay time.Duration
-	cfg *config.Config
+	cfg        *config.Config
 }
 
-func NewRunner(engine *Engine, store *storage.Store, reorg *reorg.Dectector, cfg *config.Config) *Runner {
+func NewRunner(engine *Engine, store ports.StorageI, reorg *reorg.Dectector, cfg *config.Config) *Runner {
 	fmt.Printf("cfg %+v", cfg)
 	return &Runner{
-		Engine: engine,
-		Store: store,
-		Reorg: reorg,
-		ChainID: cfg.CHAINID,
-		Contract: cfg.CONTRACT,
-		BatchSize: cfg.BATCH_SIZE,
+		Engine:     engine,
+		Store:      store,
+		Reorg:      reorg,
+		ChainID:    cfg.CHAINID,
+		Contract:   cfg.CONTRACT,
+		BatchSize:  cfg.BATCH_SIZE,
 		SleepDelay: time.Second * time.Duration(cfg.SLEEPDELAY),
-		cfg: cfg,
+		cfg:        cfg,
 	}
 }
 
@@ -48,7 +48,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if lastProcessed == 0 {
 			lastProcessed = r.cfg.BLOCKNUMBER
 		}
-		
+
 		head, err := r.Engine.Chain.GetLatestBlockNumber(ctx)
 		if err != nil {
 			fmt.Println("Unable to get last block number")
@@ -65,22 +65,22 @@ func (r *Runner) Run(ctx context.Context) error {
 			if res.Reorg {
 				fmt.Println("Reorg detected!")
 				r.Engine.M.ReorgsDetected.Inc()
-				
+
 				ancestor, err := r.Reorg.FindCommonAncestor(ctx, r.ChainID, lastProcessed, 1000)
 				if err != nil {
 					fmt.Println("Unable to find common ancestor")
 					return err
 				}
-				
+
 				tip, err := r.Store.GetCanonicalTip(ctx, r.ChainID)
 				if err != nil {
 					fmt.Println("Unable to get canonical tip")
 					return err
 				}
-				
+
 				from := ancestor + 1
 				to := tip
-				
+
 				rb, err := r.Store.RollbackCanonicalRange(ctx, r.ChainID, from, to)
 				if err != nil {
 					fmt.Println("Unable to roll canonical range")
@@ -88,13 +88,13 @@ func (r *Runner) Run(ctx context.Context) error {
 				}
 				r.Engine.M.RollbackBlocks.Add(float64(rb.BlocksAffected))
 				r.Engine.M.RollbackEvents.Add(float64(rb.EventsAffected))
-				
+
 				fmt.Printf("Rollback completed from %d to %d", from, to)
 				continue
 			}
 		}
 
-		from := lastProcessed + 1 
+		from := lastProcessed + 1
 
 		if lastProcessed == r.cfg.BLOCKNUMBER {
 			from = lastProcessed

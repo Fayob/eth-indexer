@@ -1,6 +1,7 @@
 package decoder
 
 import (
+	"complete-indexer/internal/model"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -10,34 +11,12 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 )
 
-type ArgValue struct {
-	Type  string `json:"type"`
-	Value any    `json:"value"`
-	Note  string `json:"note,omitempty"`
-}
-
-type DecodedEvent struct {
-	ContractAddress common.Address
-	BlockNumber     uint64
-	BlockHash       common.Hash
-	TxHash          common.Hash
-	TxIndex         uint
-	LogIndex        uint
-	Topic0          common.Hash
-
-	EventName      string
-	EventSignature string
-
-	Args        map[string]ArgValue
-	IndexedArgs map[string]ArgValue
-}
-
-func DecodeLog(ev abi.Event, lg types.Log) (DecodedEvent, error) {
+func DecodeLog(ev abi.Event, lg types.Log) (model.DecodedEvent, error) {
 	if len(lg.Topics) == 0 {
-		return DecodedEvent{}, fmt.Errorf("Log gas no topics")
+		return model.DecodedEvent{}, fmt.Errorf("Log gas no topics")
 	}
 
-	out := DecodedEvent{
+	out := model.DecodedEvent{
 		ContractAddress: lg.Address,
 		BlockNumber:     lg.BlockNumber,
 		BlockHash:       lg.BlockHash,
@@ -47,15 +26,15 @@ func DecodeLog(ev abi.Event, lg types.Log) (DecodedEvent, error) {
 		Topic0:          lg.Topics[0],
 		EventName:       ev.Name,
 		EventSignature:  ev.Sig,
-		Args:            map[string]ArgValue{},
-		IndexedArgs:     map[string]ArgValue{},
+		Args:            map[string]model.ArgValue{},
+		IndexedArgs:     map[string]model.ArgValue{},
 	}
 
 	nonIdx := ev.Inputs.NonIndexed()
 	if len(nonIdx) > 0 {
 		vals, err := nonIdx.Unpack(lg.Data)
 		if err != nil {
-			return DecodedEvent{}, fmt.Errorf("unpack non-indexed: %w", err)
+			return model.DecodedEvent{}, fmt.Errorf("unpack non-indexed: %w", err)
 		}
 		for i, input := range nonIdx {
 			out.Args[input.Name] = toArgValue(input.Type, vals[i])
@@ -65,12 +44,12 @@ func DecodeLog(ev abi.Event, lg types.Log) (DecodedEvent, error) {
 	idx := indexedArgs(ev.Inputs)
 	if len(idx) > 0 {
 		if len(lg.Topics)-1 < len(idx) {
-			return DecodedEvent{}, fmt.Errorf("not enough topics for indexed inputs")
+			return model.DecodedEvent{}, fmt.Errorf("not enough topics for indexed inputs")
 		}
 		for i, input := range idx {
 			topic := lg.Topics[i+1]
 			if isDynamicIndexed(input.Type) {
-				out.IndexedArgs[input.Name] = ArgValue{
+				out.IndexedArgs[input.Name] = model.ArgValue{
 					Type:  input.Type.String(),
 					Value: "0x" + hex.EncodeToString(topic.Bytes()),
 					Note:  "dynamic indexed value stored as keccak256 hash",
@@ -79,7 +58,7 @@ func DecodeLog(ev abi.Event, lg types.Log) (DecodedEvent, error) {
 			}
 			v, err := decodeTopicValue(input.Type, topic)
 			if err != nil {
-				return DecodedEvent{}, fmt.Errorf("decode indexed %s: %w", input.Name, err)
+				return model.DecodedEvent{}, fmt.Errorf("decode indexed %s: %w", input.Name, err)
 			}
 			out.IndexedArgs[input.Name] = toArgValue(input.Type, v)
 		}
@@ -130,17 +109,17 @@ func decodeTopicValue(t abi.Type, topic common.Hash) (any, error) {
 	}
 }
 
-func toArgValue(t abi.Type, v any) ArgValue {
+func toArgValue(t abi.Type, v any) model.ArgValue {
 	switch vv := v.(type) {
 	case common.Address:
-		return ArgValue{Type: t.String(), Value: vv.Hex()}
+		return model.ArgValue{Type: t.String(), Value: vv.Hex()}
 	case common.Hash:
-		return ArgValue{Type: t.String(), Value: vv.Hex()}
+		return model.ArgValue{Type: t.String(), Value: vv.Hex()}
 	case *big.Int:
-		return ArgValue{Type: t.String(), Value: vv.String()}
+		return model.ArgValue{Type: t.String(), Value: vv.String()}
 	case []byte:
-		return ArgValue{Type: t.String(), Value: "0x" + hex.EncodeToString(vv)}
+		return model.ArgValue{Type: t.String(), Value: "0x" + hex.EncodeToString(vv)}
 	default:
-		return ArgValue{Type: t.String(), Value: v}
+		return model.ArgValue{Type: t.String(), Value: v}
 	}
 }

@@ -2,16 +2,15 @@ package reorg
 
 import (
 	"bytes"
-	"complete-indexer/internal/chain"
-	"complete-indexer/internal/storage"
+	"complete-indexer/internal/ports"
 	"context"
 	"fmt"
 )
 
 
 type Dectector struct {
-	Chain *chain.Client
-	Store *storage.Store
+	Chain ports.ChainI
+	Store ports.StorageI
 }
 
 type Result struct {

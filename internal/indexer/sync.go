@@ -2,10 +2,9 @@ package indexer
 
 import (
 	"complete-indexer/internal/abi"
-	"complete-indexer/internal/chain"
 	"complete-indexer/internal/decoder"
 	"complete-indexer/internal/metrics"
-	"complete-indexer/internal/storage"
+	"complete-indexer/internal/ports"
 	"context"
 	"fmt"
 
@@ -14,18 +13,18 @@ import (
 )
 
 type Engine struct {
-	Chain *chain.Client
-	Store *storage.Store
+	Chain ports.ChainI
+	Store ports.StorageI
 	ABI   *abi.Registry
-	M *metrics.Metrics
+	M     *metrics.Metrics
 }
 
-func New(chain *chain.Client, store *storage.Store, abi *abi.Registry, m *metrics.Metrics) *Engine {
+func New(chain ports.ChainI, store ports.StorageI, abi *abi.Registry, m *metrics.Metrics) *Engine {
 	return &Engine{
 		Chain: chain,
 		Store: store,
 		ABI:   abi,
-		M: m,
+		M:     m,
 	}
 }
 

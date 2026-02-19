@@ -1,27 +1,23 @@
 package storage
 
 import (
+	"complete-indexer/internal/model"
 	"context"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
 )
 
-type RollbackResult struct {
-	BlocksAffected int64
-	EventsAffected int64
-	CursorsRewound int64
-}
 
-func (s *Store) RollbackCanonicalRange(ctx context.Context, chainID int64, fromBlock uint64, toBlock uint64) (RollbackResult, error) {
+func (s *Store) RollbackCanonicalRange(ctx context.Context, chainID int64, fromBlock uint64, toBlock uint64) (model.RollbackResult, error) {
 	if fromBlock > toBlock {
-		return RollbackResult{}, fmt.Errorf("invalid rollback range: toBlock must be greater than fromBlock")
+		return model.RollbackResult{}, fmt.Errorf("invalid rollback range: toBlock must be greater than fromBlock")
 	}
 
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		fmt.Println("unable to begin tx")
-		return RollbackResult{}, err
+		return model.RollbackResult{}, err
 	}
 	defer func() {
 		_ = tx.Rollback(ctx)
@@ -34,7 +30,7 @@ func (s *Store) RollbackCanonicalRange(ctx context.Context, chainID int64, fromB
 			AND block_number BETWEEN $2 AND $3
 	`, chainID, int64(fromBlock), int64(toBlock))
 	if err != nil {
-		return RollbackResult{}, fmt.Errorf("rollback events: %w", err)
+		return model.RollbackResult{}, fmt.Errorf("rollback events: %w", err)
 	}
 
 	tag2, err := tx.Exec(ctx, `
@@ -45,7 +41,7 @@ func (s *Store) RollbackCanonicalRange(ctx context.Context, chainID int64, fromB
 		  AND block_number BETWEEN $2 AND $3
 	`, chainID, int64(fromBlock), int64(toBlock))
 	if err != nil {
-		return RollbackResult{}, fmt.Errorf("rollback events: %w", err)
+		return model.RollbackResult{}, fmt.Errorf("rollback events: %w", err)
 	}
 
 	tag3, err := tx.Exec(ctx, `
@@ -57,15 +53,15 @@ func (s *Store) RollbackCanonicalRange(ctx context.Context, chainID int64, fromB
 		  AND last_processed_block >= $3
 	`, chainID, int64(fromBlock-1), int64(fromBlock))
 	if err != nil {
-		return RollbackResult{}, fmt.Errorf("rewind cursors: %w", err)
+		return model.RollbackResult{}, fmt.Errorf("rewind cursors: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		fmt.Println("unable to commit tx")
-		return RollbackResult{}, err
+		return model.RollbackResult{}, err
 	}
 
-	return RollbackResult{
+	return model.RollbackResult{
 		BlocksAffected: tag1.RowsAffected(),
 		EventsAffected: tag2.RowsAffected(),
 		CursorsRewound: tag3.RowsAffected(),

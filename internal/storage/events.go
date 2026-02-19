@@ -1,7 +1,7 @@
 package storage
 
 import (
-	"complete-indexer/internal/decoder"
+	"complete-indexer/internal/model"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,7 +9,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func (s *Store) InsertDecodedEvent(ctx context.Context, chainID int64, ev decoder.DecodedEvent) error {
+func (s *Store) InsertDecodedEvent(ctx context.Context, chainID int64, ev model.DecodedEvent) error {
 	argsJSON, _ := json.Marshal(ev.Args)
 	idxJSON, _ := json.Marshal(ev.IndexedArgs)
 
