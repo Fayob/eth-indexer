@@ -1,28 +1,13 @@
 package storage
 
 import (
+	"complete-indexer/internal/model"
 	"context"
 
 	"github.com/jackc/pgx/v5"
 )
 
-type DecodedEventRow struct {
-	ChainID         int64
-	ContractAddress string
-	BlockNumber     int64
-	BlockHash       string
-	TxHash          string
-	TxIndex         int32
-	LogIndex        int32
-	Topic0          string
-	EventName       string
-	EventSignature  string
-	Args            map[string]any
-	IndexedArgs     map[string]any
-	Canonical       bool
-}
-
-func (s *Store) GetEventsByOnlyContract(ctx context.Context, chainID int64, contract []byte) ([]DecodedEventRow, error) {
+func (s *Store) GetEventsByOnlyContract(ctx context.Context, chainID int64, contract []byte) ([]model.DecodedEventRow, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT
 			chain_id, encode(contract_address, 'hex') as contract_address,
@@ -48,7 +33,7 @@ func (s *Store) GetEventsByContract(
 	fromBlock, toBlock int64,
 	txHashBytes []byte,
 	limit, offset int32,
-) ([]DecodedEventRow, error) {
+) ([]model.DecodedEventRow, error) {
 	base := `
 		SELECT
 			chain_id, encode(contract_address, 'hex') as contract_address,
@@ -103,7 +88,7 @@ func (s *Store) GetEventsByTx(
 	chainID int64,
 	txHashBytes []byte,
 	limit, offset int32,
-) ([]DecodedEventRow, error) {
+) ([]model.DecodedEventRow, error) {
 
 	rows, err := s.pool.Query(ctx, `
 		SELECT
@@ -136,10 +121,10 @@ func (s *Store) GetEventsByTx(
 	return scanDecodedEventRows(rows)
 }
 
-func scanDecodedEventRows(rows pgx.Rows) ([]DecodedEventRow, error) {
-	out := make([]DecodedEventRow, 0)
+func scanDecodedEventRows(rows pgx.Rows) ([]model.DecodedEventRow, error) {
+	out := make([]model.DecodedEventRow, 0)
 	for rows.Next() {
-		var r DecodedEventRow
+		var r model.DecodedEventRow
 		var contractHex, blockHashHex, txHashHex, topic0Hex string
 		var args map[string]any
 		var indexed map[string]any
